@@ -1,0 +1,21 @@
+# Database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+user_data/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# VS Code
+.vscode/
+
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables
+.env
