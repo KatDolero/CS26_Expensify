@@ -283,14 +283,17 @@ class CategoryPieChart(QWidget):
 class ExpensifyWindow(QMainWindow):
     def __init__(self, database=None, on_logout=None):
         super().__init__()
+
         self.manager = ExpenseManager(database)
         self.editing_id = None
+
         self.setWindowTitle('Expensify — Expense Tracking System')
-        screen = QApplication.primaryScreen().availableGeometry()
-        self.resize(min(1100, screen.width() - 32), min(690, screen.height() - 48))
         self.setMinimumSize(640, 420)
+        self.setWindowState(Qt.WindowState.WindowMaximized)
         self.setStyleSheet(STYLE)
-        root = QWidget(); self.setCentralWidget(root)
+
+        root = QWidget()
+        self.setCentralWidget(root)
         outer = QHBoxLayout(root); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
         sidebar = QFrame(); sidebar.setObjectName('sidebar'); sidebar.setFixedWidth(190)
         side = QVBoxLayout(sidebar); side.setContentsMargins(12,16,12,16); side.setSpacing(7)

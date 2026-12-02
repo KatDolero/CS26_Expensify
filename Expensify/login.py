@@ -10,9 +10,23 @@ class LoginDialog(QDialog):
         self.accounts = Accounts()
         self.email = None
         self.setWindowTitle('Expensify — Account Access')
-        self.resize(850, 540)
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
+        self.resize(1000, 700)
         self.setStyleSheet('''QDialog {background:#f7f7fc;} QFrame#brand {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #8755d3,stop:1 #28204d);border-radius:14px;} QFrame#form {background:white;border-radius:14px;} QLabel {font-family:Segoe UI;color:#28204d;font-size:14px;} QLineEdit {border:1px solid #d8d3e6;border-radius:8px;padding:10px;color:#28204d;background:white;} QPushButton {background:#7045b8;color:white;border:0;border-radius:8px;padding:11px;font-weight:bold;} QPushButton:hover {background:#5633ad;} QPushButton#link {background:transparent;color:#7045b8;}''')
-        outer = QHBoxLayout(self); outer.setContentsMargins(24,24,24,24)
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        container = QWidget()
+        container.setFixedSize(950, 620)
+        main_layout.addWidget(container, alignment=Qt.AlignmentFlag.AlignCenter)
+        outer = QHBoxLayout(container)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
         brand = QFrame(); brand.setObjectName('brand'); left = QVBoxLayout(brand); left.setContentsMargins(30,30,30,30)
         left.addStretch(); logo = QLabel(); logo.setPixmap(brand_icon(64)); left.addWidget(logo)
         for text, size in [('Expensify',30),('Every peso has a purpose.',19),('Build better spending habits with a clear view of your everyday expenses.',15),('✓  Plan your monthly budget',14),('✓  Organize your expenses',14),('✓  See where your money goes',14)]:
