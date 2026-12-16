@@ -1,6 +1,6 @@
 import sqlite3
 from datetime import date
-from PyQt6.QtCore import Qt, QDate, QSize, QRectF, QPointF
+from PyQt6.QtCore import Qt, QDate, QSize, QRectF, QPointF, QTimer
 from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QFont, QPainterPath
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
     QLabel, QPushButton, QLineEdit, QComboBox, QDateEdit, QTableWidget, QTableWidgetItem,
@@ -309,7 +309,7 @@ class ExpensifyWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.nav_buttons = []
         for label, icon_name, index in [('Dashboard','home',0), ('Add Expense','add',1),
-                                        ('View Expenses','list',2), ('Reports','report',3)]:
+                                        ('View Expenses','list',2), ('Reports','report',3), ('Monthly History','history',4)]:
             btn = QPushButton('  ' + label)
             btn.setIcon(make_icon(icon_name)); btn.setIconSize(QSize(22,22))
             btn.setObjectName('nav'); btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -321,8 +321,8 @@ class ExpensifyWindow(QMainWindow):
         exit_btn.clicked.connect(on_logout if on_logout is not None else self.close); side.addWidget(exit_btn)
         outer.addWidget(sidebar); outer.addWidget(self.stack, 1)
         self.dashboard = self.build_dashboard(); self.form = self.build_form()
-        self.expenses_page = self.build_expenses(); self.reports_page = self.build_reports()
-        for page in (self.dashboard, self.form, self.expenses_page, self.reports_page):
+        self.expenses_page = self.build_expenses(); self.reports_page = self.build_reports(); self.history_page = self.build_history()
+        for page in (self.dashboard, self.form, self.expenses_page, self.reports_page, self.history_page):
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -330,6 +330,7 @@ class ExpensifyWindow(QMainWindow):
             self.stack.addWidget(scroll)
         self.refresh()
         self.navigate(0)
+        self.month_timer = QTimer(self); self.month_timer.timeout.connect(self.check_month); self.month_timer.start(1000)
 
     def page(self, title, subtitle):
         container = QWidget(); layout = QVBoxLayout(container)
@@ -388,12 +389,11 @@ class ExpensifyWindow(QMainWindow):
         page, layout = self.page('Add Expense', 'Enter expense details and save them to the database.')
         frame = QFrame(); frame.setObjectName('card'); grid = QGridLayout(frame)
         grid.setContentsMargins(16,14,16,14); grid.setHorizontalSpacing(22); grid.setVerticalSpacing(8)
-        self.id_input = QLineEdit(); self.id_input.setPlaceholderText('e.g. E001')
         self.desc_input = QLineEdit(); self.desc_input.setPlaceholderText('e.g. Lunch')
         self.category_input = QComboBox(); self.category_input.addItems(CATEGORIES)
         self.amount_input = QLineEdit(); self.amount_input.setPlaceholderText('e.g. 150.00')
         self.date_input = QDateEdit(); self.date_input.setCalendarPopup(True); self.date_input.setDisplayFormat('yyyy-MM-dd'); self.date_input.setDate(QDate.currentDate())
-        fields = [('Expense ID',self.id_input),('Description',self.desc_input),('Category',self.category_input),('Amount (PHP)',self.amount_input),('Date',self.date_input)]
+        fields = [('Description',self.desc_input),('Category',self.category_input),('Amount (PHP)',self.amount_input),('Date',self.date_input)]
         for i,(name,control) in enumerate(fields):
             label = QLabel(name); grid.addWidget(label,i,0); grid.addWidget(control,i,1)
         layout.addWidget(frame)
@@ -443,6 +443,43 @@ class ExpensifyWindow(QMainWindow):
         layout.addWidget(self.report_total)
         return page
 
+    def build_history(self):
+        page, layout = self.page('Monthly History', 'View completed months. Records are read-only.')
+        self.history_selector = QComboBox()
+        self.history_selector.currentTextChanged.connect(self.show_history)
+        layout.addWidget(self.history_selector)
+        self.history_summary = QLabel('No completed months yet.')
+        self.history_summary.setWordWrap(True)
+        layout.addWidget(self.history_summary)
+        self.history_table = self.make_table()
+        layout.addWidget(self.history_table)
+        return page
+
+    def refresh_history(self):
+        previous = self.history_selector.currentText()
+        self.history_selector.blockSignals(True)
+        self.history_selector.clear()
+        self.history_selector.addItems(self.manager.history_months())
+        if previous: self.history_selector.setCurrentText(previous)
+        self.history_selector.blockSignals(False)
+        self.show_history(self.history_selector.currentText())
+
+    def show_history(self, month):
+        if not month:
+            self.history_summary.setText('No completed months yet.')
+            self.history_table.setRowCount(0)
+            return
+        total, count, categories = self.manager.monthly_summary(month)
+        budget = self.manager.get_budget(month)
+        budget_text = 'Not set' if budget is None else f'₱{budget/100:,.2f}'
+        remaining = '—' if budget is None else f'₱{(budget-total)/100:,.2f}'
+        self.history_summary.setText(f'{month} | Expenses: ₱{total/100:,.2f} | Transactions: {count} | Budget: {budget_text} | Remaining: {remaining}')
+        self.fill_table(self.history_table, self.manager.list_expenses(month=month))
+
+    def check_month(self):
+        if self.month != date.today().strftime('%Y-%m'):
+            self.refresh()
+
     def navigate(self, index):
         self.refresh(); self.stack.setCurrentIndex(index)
         for i, button in enumerate(self.nav_buttons):
@@ -450,20 +487,20 @@ class ExpensifyWindow(QMainWindow):
             button.style().unpolish(button); button.style().polish(button)
 
     def new_expense(self):
-        self.editing_id = None; self.id_input.setReadOnly(False)
-        self.id_input.clear(); self.desc_input.clear(); self.amount_input.clear()
+        self.editing_id = None
+        self.desc_input.clear(); self.amount_input.clear()
         self.category_input.setCurrentIndex(0); self.date_input.setDate(QDate.currentDate())
         self.navigate(1)
 
     def save_expense(self):
         try:
-            self.manager.save(self.id_input.text(), self.desc_input.text(), self.category_input.currentText(),
+            self.manager.save(self.editing_id or '', self.desc_input.text(), self.category_input.currentText(),
                 self.amount_input.text(), self.date_input.date().toString('yyyy-MM-dd'), editing=self.editing_id is not None)
         except (ValueError, sqlite3.IntegrityError, sqlite3.Error) as error:
-            message = 'This expense ID already exists.' if isinstance(error, sqlite3.IntegrityError) else str(error)
+            message = str(error)
             QMessageBox.warning(self,'Cannot Save Expense',message); return
         self.statusBar().showMessage('Expense saved successfully.', 4000)
-        self.editing_id = None; self.id_input.setReadOnly(False); self.navigate(2)
+        self.editing_id = None; self.navigate(2)
 
     def selected_expense(self):
         row = self.table.currentRow()
@@ -479,7 +516,6 @@ class ExpensifyWindow(QMainWindow):
 
     def edit_expense(self, e):
         self.editing_id = e.expense_id
-        self.id_input.setText(e.expense_id); self.id_input.setReadOnly(True)
         self.desc_input.setText(e.description); self.category_input.setCurrentText(e.category)
         self.amount_input.setText(e.amount); self.date_input.setDate(QDate.fromString(e.date,'yyyy-MM-dd'))
         self.navigate(1)
@@ -527,6 +563,9 @@ class ExpensifyWindow(QMainWindow):
         self.fill_table(self.table, self.manager.list_expenses(self.search_input.text(), self.filter_input.currentText()))
 
     def refresh(self):
+        self.month = date.today().strftime('%Y-%m')
+        self.dashboard.layout().itemAt(1).widget().setText(date.today().strftime('Overview of your expenses — %B %Y'))
+        self.refresh_history()
         self.refresh_expenses()
         self.fill_table(self.recent_table,self.manager.list_expenses()[:6])
         total,count,category_totals = self.manager.summary()

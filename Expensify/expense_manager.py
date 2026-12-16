@@ -17,8 +17,11 @@ class ExpenseManager:
     def remove(self, expense_id):
         self._database.delete(expense_id)
 
-    def list_expenses(self, search='', category='All'):
-        return self._database.all(search, category)
+    def list_expenses(self, search='', category='All', month=None):
+        return self._database.all(search, category, month)
+
+    def history_months(self):
+        return self._database.history_months()
 
     def summary(self):
         return self._database.totals()
@@ -37,8 +40,4 @@ class ExpenseManager:
         self._database.set_budget(month, int(value * 100))
 
     def monthly_summary(self, month):
-        records = [e for e in self.list_expenses() if e.date.startswith(month + '-')]
-        categories = {}
-        for e in records:
-            categories[e.category] = categories.get(e.category, 0) + e.amount_cents
-        return sum(categories.values()), len(records), categories
+        return self._database.totals(month)

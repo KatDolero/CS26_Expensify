@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 import hmac
 import secrets
@@ -7,8 +8,8 @@ from pathlib import Path
 
 class Accounts:
     def __init__(self, path=None):
-        self.path = path or Path(__file__).with_name('accounts.db')
-        with sqlite3.connect(self.path) as con:
+        self.path = path or Path(__file__).with_name('expensify.db')
+        with closing(sqlite3.connect(self.path)) as con, con:
             con.execute('CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL, recovery TEXT NOT NULL)')
 
     @staticmethod
@@ -30,21 +31,21 @@ class Accounts:
             raise ValueError('Use at least eight characters for your password.')
         code = secrets.token_urlsafe(24)
         try:
-            with sqlite3.connect(self.path) as con:
+            with closing(sqlite3.connect(self.path)) as con, con:
                 con.execute('INSERT INTO users VALUES (?,?,?,?)', (email, name.strip(), self.hash_secret(password), self.hash_secret(code)))
         except sqlite3.IntegrityError:
             raise ValueError('An account already exists for this email.') from None
         return code
 
     def login(self, email, password):
-        with sqlite3.connect(self.path) as con:
+        with closing(sqlite3.connect(self.path)) as con, con:
             row = con.execute('SELECT password FROM users WHERE email=?', (email.strip().lower(),)).fetchone()
         return bool(row and self.verify(password, row[0]))
 
     def reset(self, email, code, password):
         if len(password) < 8:
             raise ValueError('Use at least eight characters for your password.')
-        with sqlite3.connect(self.path) as con:
+        with closing(sqlite3.connect(self.path)) as con, con:
             row = con.execute('SELECT recovery FROM users WHERE email=?', (email.strip().lower(),)).fetchone()
             if not row or not self.verify(code.strip(), row[0]):
                 raise ValueError('Invalid email or recovery code.')
