@@ -32,7 +32,7 @@ class Accounts:
         code = secrets.token_urlsafe(24)
         try:
             with closing(sqlite3.connect(self.path)) as con, con:
-                con.execute('INSERT INTO users VALUES (?,?,?,?)', (email, name.strip(), self.hash_secret(password), self.hash_secret(code)))
+                con.execute('INSERT INTO users(email,name,password,recovery) VALUES (?,?,?,?)', (email, name.strip(), self.hash_secret(password), self.hash_secret(code)))
         except sqlite3.IntegrityError:
             raise ValueError('An account already exists for this email.') from None
         return code
